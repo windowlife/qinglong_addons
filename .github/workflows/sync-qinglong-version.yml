@@ -1,1 +1,67 @@
+name: 同步青龙官方版本
 
+on:
+  schedule:
+    - cron: '23 0 * * *' # 北京时间 08:23
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-qinglong-version
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查正式版和官方镜像，再更新应用版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          config=qinglong/config.json
+          current="$(jq -er '.version' "$config")"
+          image="$(jq -er '.image' "$config")"
+          release="$(gh api repos/whyour/qinglong/releases/latest --jq '.tag_name')"
+          version="${release#v}"
+
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "版本号格式不符：$current / $release" >&2
+            exit 1
+          fi
+          if [[ "$current" == "$version" || "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+            echo "无需更新：当前 $current，上游 $version"
+            exit 0
+          fi
+
+          docker buildx imagetools inspect --raw "$image:$version" > "$RUNNER_TEMP/qinglong-manifest.json"
+          jq -e '
+            [.manifests[] | select(.platform.os == "linux") | .platform.architecture]
+            | (index("amd64") != null and index("arm64") != null)
+          ' "$RUNNER_TEMP/qinglong-manifest.json" > /dev/null
+
+          python3 - "$config" "$current" "$version" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          old, new = sys.argv[2:4]
+          original = path.read_bytes()
+          pattern = rb'(?m)^([ \t]*"version"[ \t]*:[ \t]*")' + re.escape(old.encode()) + rb'(")'
+          updated, count = re.subn(pattern, lambda match: match[1] + new.encode() + match[2], original)
+          if count != 1:
+              raise SystemExit("未找到唯一的 version 字段")
+          path.write_bytes(updated)
+          PY
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$config"
+          git commit -m "chore: sync Qinglong to $version"
+          git push
