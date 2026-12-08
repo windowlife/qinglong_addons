@@ -1,1 +1,18 @@
-
+{
+  "name": "青龙面板（官方镜像）",
+  "version": "2.24.0",
+  "slug": "qinglong",
+  "description": "使用青龙官方镜像的定时任务管理面板",
+  "url": "https://github.com/whyour/qinglong",
+  "arch": ["aarch64", "amd64"],
+  "startup": "application",
+  "boot": "auto",
+  "init": false,
+  "image": "docker.io/whyour/qinglong",
+  "ports": {"5700/tcp": 5700},
+  "ports_description": {"5700/tcp": "青龙 Web UI"},
+  "webui": "http://[HOST]:[PORT:5700]/",
+  "map": [{"type": "data", "path": "/ql/data"}],
+  "options": {},
+  "schema": {}
+}
