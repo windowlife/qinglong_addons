@@ -1,6 +1,6 @@
 {
   "name": "青龙面板（官方镜像）",
-  "version": "2.24.0",
+  "version": "2.25.0",
   "slug": "qinglong",
   "description": "使用青龙官方镜像的定时任务管理面板",
   "url": "https://github.com/whyour/qinglong",
